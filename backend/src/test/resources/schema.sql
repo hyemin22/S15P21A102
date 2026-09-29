@@ -6,6 +6,7 @@ CREATE DOMAIN IF NOT EXISTS trend_type AS VARCHAR(20);
 CREATE TABLE IF NOT EXISTS pl_concept (
     id             BIGINT       PRIMARY KEY,
     canonical_name VARCHAR(255) NOT NULL,
+    display_ko     VARCHAR(255),
     status         VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE'
 );
 CREATE TABLE IF NOT EXISTS pl_concept_expression (

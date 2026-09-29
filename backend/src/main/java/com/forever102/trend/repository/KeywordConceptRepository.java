@@ -1,10 +1,13 @@
 package com.forever102.trend.repository;
 
+import com.forever102.member.domain.Domain;
 import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
@@ -49,7 +52,117 @@ public class KeywordConceptRepository {
                and sum(case when concept_expression.lang = 'en' then 1 else 0 end) = 0
             """;
 
+    /*
+     * 검색어가 개념의 어느 표기에든 들어 있으면 그 개념을 찾고, 개념마다 키워드 하나만 돌려줍니다.
+     * 그래서 트렌치코트 · trench coat · トレンチコート 가 같은 결과가 됩니다. 개념에 속한 키워드 중에서는
+     * 트렌드가 있고 최근 24시간 언급이 가장 많은 것을 고릅니다. 순위가 개념을 접을 때 대표로 내세우는
+     * 키워드와 같은 것이 되도록 고른 기준입니다.
+     *
+     * 개념이 없는 키워드는 지금처럼 이름으로 찾되, 개념 결과와 트렌드가 있는 것 뒤로 보냅니다.
+     * 조사가 붙은 채 뽑힌 표기(트렌치코트와)가 이쪽이라 앞에 나오지 않게 하려는 것입니다.
+     */
+    private static final String SEARCH_SQL = """
+            with matched_concept as (
+                select concept.id as concept_id,
+                       case when lower(concept.canonical_name) = :query
+                                 or concept.display_ko = :query
+                                 or exists (select 1 from pl_concept_expression expression
+                                            where expression.concept_id = concept.id
+                                              and expression.status = 'ACTIVE'
+                                              and expression.normalized = :query)
+                            then 0 else 1 end as exactness
+                from pl_concept concept
+                where concept.status = 'ACTIVE'
+                  and (lower(concept.canonical_name) like :pattern escape '!'
+                       or concept.display_ko like :pattern escape '!'
+                       or exists (select 1 from pl_concept_expression expression
+                                  where expression.concept_id = concept.id
+                                    and expression.status = 'ACTIVE'
+                                    and expression.normalized like :pattern escape '!'))
+            ),
+            keyword_concept as (
+                select keyword.id as keyword_id, min(expression.concept_id) as concept_id
+                from keywords keyword
+                join pl_concept_expression expression
+                  on expression.normalized = keyword.normalized_name
+                 and expression.status = 'ACTIVE'
+                join pl_concept concept
+                  on concept.id = expression.concept_id
+                 and concept.status = 'ACTIVE'
+                group by keyword.id
+                having count(distinct expression.concept_id) = 1
+            ),
+            candidate as (
+                select keyword.id as keyword_id,
+                       keyword_concept.concept_id,
+                       case when keyword.normalized_name = :query then 0
+                            else coalesce(matched_concept.exactness, 1) end as exactness,
+                       case when trend.id is null then 0 else 1 end as has_trend,
+                       coalesce(metric.mention_count, 0) as mentions
+                from keywords keyword
+                left join keyword_concept on keyword_concept.keyword_id = keyword.id
+                left join matched_concept on matched_concept.concept_id = keyword_concept.concept_id
+                left join trends trend on trend.keyword_id = keyword.id
+                left join keyword_metrics metric
+                  on metric.keyword_id = keyword.id
+                 and metric.period = '24H'
+                 and metric.period_start = :recentStart
+                 and metric.period_end = :recentEnd
+                where (cast(:domain as varchar(20)) is null
+                       or keyword.domain = cast(:domain as varchar(20)))
+                  and (matched_concept.concept_id is not null
+                       or keyword.normalized_name like :pattern escape '!')
+            ),
+            ranked as (
+                select candidate.*,
+                       row_number() over (
+                           partition by coalesce(candidate.concept_id, -candidate.keyword_id)
+                           order by candidate.has_trend desc, candidate.mentions desc, candidate.keyword_id
+                       ) as place
+                from candidate
+            )
+            select ranked.keyword_id, concept.display_ko
+            from ranked
+            left join pl_concept concept on concept.id = ranked.concept_id
+            where ranked.place = 1
+            order by ranked.exactness,
+                     case when ranked.concept_id is null then 1 else 0 end + (1 - ranked.has_trend),
+                     ranked.mentions desc,
+                     ranked.keyword_id
+            limit :limit offset :offset
+            """;
+
     private final EntityManager entityManager;
+
+    /** 검색 결과 한 줄. 개념에 한국어 이름이 있으면 {@code name} 에 실립니다. */
+    public record SearchHit(Long keywordId, String name) {
+    }
+
+    /**
+     * 개념 단위로 키워드를 찾습니다. 개념 표가 없는 곳에서는 비어 있는 값을 돌려주고, 호출하는 쪽이
+     * 이름 검색으로 되돌아갑니다. {@code limit} 보다 하나 더 달라고 하면 다음 쪽이 있는지 알 수 있습니다.
+     */
+    public Optional<List<SearchHit>> search(
+            String query, Domain domain, OffsetDateTime recentStart, OffsetDateTime recentEnd,
+            int offset, int limit) {
+        if (!tablesPresent()) {
+            return Optional.empty();
+        }
+        String pattern = "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        List<?> rows = entityManager.createNativeQuery(SEARCH_SQL)
+                .setParameter("query", query)
+                .setParameter("pattern", pattern)
+                .setParameter("domain", domain == null ? null : domain.name())
+                .setParameter("recentStart", recentStart)
+                .setParameter("recentEnd", recentEnd)
+                .setParameter("limit", limit)
+                .setParameter("offset", offset)
+                .getResultList();
+        return Optional.of(rows.stream()
+                .map(row -> (Object[]) row)
+                .map(columns -> new SearchHit(((Number) columns[0]).longValue(), (String) columns[1]))
+                .toList());
+    }
 
     /** 한 번 보이면 다시 묻지 않습니다. 파이프라인이 만든 표가 도로 사라지지는 않습니다. */
     private volatile boolean tablesPresent;

@@ -1,8 +1,10 @@
 package com.forever102.trend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 import com.forever102.member.domain.Domain;
 import com.forever102.trend.TrendFixture;
@@ -11,6 +13,7 @@ import com.forever102.trend.domain.Keyword;
 import com.forever102.trend.domain.KeywordMetric;
 import com.forever102.trend.domain.Trend;
 import com.forever102.trend.domain.TrendType;
+import com.forever102.trend.repository.KeywordConceptRepository;
 import com.forever102.trend.repository.KeywordMetricRepository;
 import com.forever102.trend.repository.KeywordRepository;
 import com.forever102.trend.repository.TrendRepository;
@@ -19,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,6 +39,7 @@ class KeywordServiceTest {
     @Mock KeywordRepository keywordRepository;
     @Mock TrendRepository trendRepository;
     @Mock KeywordMetricRepository keywordMetricRepository;
+    @Mock KeywordConceptRepository keywordConceptRepository;
 
     private KeywordService keywordService;
 
@@ -43,7 +48,7 @@ class KeywordServiceTest {
         Clock clock = Clock.fixed(Instant.parse("2026-08-30T15:00:00Z"),
                 ZoneId.of("Asia/Seoul"));
         keywordService = new KeywordService(
-                keywordRepository, trendRepository, keywordMetricRepository, clock);
+                keywordRepository, trendRepository, keywordMetricRepository, keywordConceptRepository, clock);
     }
 
     @Test
@@ -122,6 +127,28 @@ class KeywordServiceTest {
 
         // then
         then(keywordRepository).should().searchByName("ai agent", null, pageable);
+    }
+
+    @Test
+    @DisplayName("개념 표가 있으면 개념 단위 결과를 쓰고, 개념의 한국어 이름으로 내보낸다")
+    void usesConceptSearchWhenAvailable() {
+        // given
+        Keyword english = keyword(60L, "trench coat", Domain.FASHION);
+        given(keywordConceptRepository.search("트렌치", null,
+                TrendFixture.END.minusDays(1), TrendFixture.END, 0, 2))
+                .willReturn(Optional.of(List.of(
+                        new KeywordConceptRepository.SearchHit(60L, "트렌치코트"),
+                        new KeywordConceptRepository.SearchHit(61L, null))));
+        given(keywordRepository.findAllById(List.of(60L))).willReturn(List.of(english));
+
+        // when
+        var response = keywordService.search("트렌치", null, 0, 1);
+
+        // then
+        assertThat(response.content()).extracting(item -> item.keyword())
+                .containsExactly("트렌치코트");
+        assertThat(response.hasNext()).isTrue();
+        then(keywordRepository).should(never()).searchByName(any(), any(), any());
     }
 
     private Keyword keyword(Long id, String name, Domain domain) {

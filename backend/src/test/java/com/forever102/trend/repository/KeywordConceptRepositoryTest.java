@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.forever102.member.domain.Domain;
 import com.forever102.trend.domain.Keyword;
+import com.forever102.trend.domain.Trend;
 import jakarta.persistence.EntityManager;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -81,6 +83,57 @@ class KeywordConceptRepositoryTest {
         // when & then
         assertThat(keywordConceptRepository.findConceptNames(
                 List.of(accessories.getId(), toryBurch.getId()))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("한국어로 찾든 영어로 찾든 같은 개념의 트렌드 키워드 하나를 한국어 이름으로 돌려준다")
+    void searchesByConceptInAnyLanguage() {
+        // given
+        Keyword english = persistKeyword("trench coat");
+        persistKeyword("트렌치코트");
+        entityManager.persist(new Trend(english, SEARCH_END));
+        insertConcept(8L, "trench coat", "트렌치코트", "ACTIVE");
+        insertExpression(81L, 8L, "en", "trench coat", "ACTIVE");
+        insertExpression(82L, 8L, "ko", "트렌치코트", "ACTIVE");
+
+        // when & then
+        for (String query : List.of("트렌치", "trench", "트렌치코트")) {
+            assertThat(search(query)).containsExactly(
+                    new KeywordConceptRepository.SearchHit(english.getId(), "트렌치코트"));
+        }
+    }
+
+    @Test
+    @DisplayName("개념이 없는 키워드는 개념 결과 뒤에 원문 이름으로 붙는다")
+    void listsKeywordsWithoutConceptLast() {
+        // given
+        Keyword stray = persistKeyword("트렌치코트와");
+        Keyword english = persistKeyword("trench coat");
+        insertConcept(9L, "trench coat", "트렌치코트", "ACTIVE");
+        insertExpression(91L, 9L, "en", "trench coat", "ACTIVE");
+        insertExpression(92L, 9L, "ko", "트렌치코트", "ACTIVE");
+
+        // when & then
+        assertThat(search("트렌치코트")).containsExactly(
+                new KeywordConceptRepository.SearchHit(english.getId(), "트렌치코트"),
+                new KeywordConceptRepository.SearchHit(stray.getId(), null));
+    }
+
+    private static final OffsetDateTime SEARCH_END = OffsetDateTime.parse("2026-08-31T00:00:00+09:00");
+
+    private List<KeywordConceptRepository.SearchHit> search(String query) {
+        return keywordConceptRepository.search(
+                query, null, SEARCH_END.minusDays(1), SEARCH_END, 0, 20).orElseThrow();
+    }
+
+    private void insertConcept(long id, String canonicalName, String displayKo, String status) {
+        entityManager.createNativeQuery(
+                        "insert into pl_concept (id, canonical_name, display_ko, status) values (?1, ?2, ?3, ?4)")
+                .setParameter(1, id)
+                .setParameter(2, canonicalName)
+                .setParameter(3, displayKo)
+                .setParameter(4, status)
+                .executeUpdate();
     }
 
     private Keyword persistKeyword(String name) {
