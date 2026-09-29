@@ -14,6 +14,7 @@ import com.forever102.trend.domain.AnalysisWindow;
 import com.forever102.trend.domain.KeywordMetric;
 import com.forever102.trend.domain.Trend;
 import com.forever102.trend.domain.TrendAnalysis;
+import com.forever102.trend.repository.KeywordConceptRepository;
 import com.forever102.trend.repository.TrendAnalysisRepository;
 import com.forever102.trend.repository.KeywordMetricRepository;
 import com.forever102.trend.repository.TrendRepository;
@@ -40,6 +41,7 @@ public class SavedTrendService {
     private final KeywordMetricRepository keywordMetricRepository;
     private final Clock trendClock;
     private final TrendAnalysisRepository trendAnalysisRepository;
+    private final KeywordConceptRepository keywordConceptRepository;
 
     public SavedTrendListResponse getSavedTrends(
             Long memberId,
@@ -65,7 +67,9 @@ public class SavedTrendService {
         Map<Long, TrendAnalysis> analyses = trendAnalysisRepository.findByTrendIdInAndPeriod(
                         savedTrends.stream().map(saved -> saved.getTrend().getId()).toList(), period)
                 .stream().collect(Collectors.toMap(a -> a.getTrend().getId(), Function.identity()));
-        return SavedTrendListResponse.from(savedTrends, metricsByKeywordId, analyses);
+        Map<Long, String> names = keywordConceptRepository.findKoreanNames(savedTrends.stream()
+                .map(savedTrend -> savedTrend.getTrend().getKeyword().getId()).toList());
+        return SavedTrendListResponse.from(savedTrends, metricsByKeywordId, analyses, names);
     }
 
     @Transactional

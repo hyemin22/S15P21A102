@@ -23,10 +23,22 @@ public record SavedTrendListResponse(
             Map<Long, KeywordMetric> metricsByKeywordId,
             Map<Long, TrendAnalysis> analysesByTrendId
     ) {
+        return from(savedTrends, metricsByKeywordId, analysesByTrendId, Map.of());
+    }
+
+    /** {@code namesByKeywordId} 에 있는 키워드는 원문 대신 그 이름(개념의 한국어 이름)으로 내보낸다. */
+    public static SavedTrendListResponse from(
+            Page<SavedTrend> savedTrends,
+            Map<Long, KeywordMetric> metricsByKeywordId,
+            Map<Long, TrendAnalysis> analysesByTrendId,
+            Map<Long, String> namesByKeywordId
+    ) {
         return new SavedTrendListResponse(savedTrends.getContent().stream()
                 .map(savedTrend -> SavedTrendResponse.from(savedTrend,
                         metricsByKeywordId.get(savedTrend.getTrend().getKeyword().getId()),
-                        analysesByTrendId.get(savedTrend.getTrend().getId())))
+                        analysesByTrendId.get(savedTrend.getTrend().getId()),
+                        namesByKeywordId.getOrDefault(savedTrend.getTrend().getKeyword().getId(),
+                                savedTrend.getTrend().getKeyword().getName())))
                 .toList(), savedTrends.getNumber(), savedTrends.getSize(), savedTrends.hasNext());
     }
 
@@ -43,10 +55,10 @@ public record SavedTrendListResponse(
             OffsetDateTime savedAt
     ) {
         private static SavedTrendResponse from(SavedTrend savedTrend, KeywordMetric metric,
-                TrendAnalysis analysis) {
+                TrendAnalysis analysis, String name) {
             Trend trend = savedTrend.getTrend();
             return new SavedTrendResponse(savedTrend.getId(), trend.getId(),
-                    trend.getKeyword().getId(), trend.getKeyword().getName(),
+                    trend.getKeyword().getId(), name,
                     DomainResponse.from(trend.getKeyword().getDomain()),
                     metric == null ? List.of() : metric.getTrendTypes(),
                     analysis == null ? null : analysis.getDescription(),

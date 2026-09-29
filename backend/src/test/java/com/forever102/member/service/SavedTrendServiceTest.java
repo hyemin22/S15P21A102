@@ -21,6 +21,7 @@ import com.forever102.trend.domain.AnalysisWindow;
 import com.forever102.trend.domain.KeywordMetric;
 import com.forever102.trend.domain.Trend;
 import com.forever102.trend.domain.TrendType;
+import com.forever102.trend.repository.KeywordConceptRepository;
 import com.forever102.trend.repository.KeywordMetricRepository;
 import com.forever102.trend.repository.TrendRepository;
 import com.forever102.trend.repository.TrendAnalysisRepository;
@@ -48,6 +49,7 @@ class SavedTrendServiceTest {
     @Mock MemberRepository memberRepository;
     @Mock TrendRepository trendRepository;
     @Mock KeywordMetricRepository keywordMetricRepository;
+    @Mock KeywordConceptRepository keywordConceptRepository;
 
     private SavedTrendService service;
     private Clock clock;
@@ -56,7 +58,7 @@ class SavedTrendServiceTest {
     void setUp() {
         clock = Clock.fixed(TrendFixture.END.plusHours(12).toInstant(), ZoneOffset.UTC);
         service = new SavedTrendService(savedTrendRepository, memberRepository, trendRepository,
-                keywordMetricRepository, clock, analysisRepository);
+                keywordMetricRepository, clock, analysisRepository, keywordConceptRepository);
     }
 
     @Test

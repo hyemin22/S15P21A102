@@ -119,6 +119,35 @@ class KeywordConceptRepositoryTest {
                 new KeywordConceptRepository.SearchHit(stray.getId(), null));
     }
 
+    @Test
+    @DisplayName("어느 언어로 뽑힌 키워드든 개념의 한국어 이름을 붙이고, 이름이 없거나 모호하거나 패션이 아니면 뺀다")
+    void findsKoreanNames() {
+        // given
+        Keyword pelle = persistKeyword("Pelle");
+        Keyword cuir = persistKeyword("cuir");
+        Keyword unnamed = persistKeyword("tulle");
+        Keyword ambiguous = persistKeyword("크리스찬 디올");
+        Keyword develop = new Keyword("pelle", Domain.DEVELOP);
+        entityManager.persist(develop);
+        insertConcept(10L, "leather", "가죽", "ACTIVE");
+        insertConcept(11L, "tulle", null, "ACTIVE");
+        insertConcept(12L, "Christian Dior", "크리스찬 디올", "ACTIVE");
+        insertConcept(13L, "Dior", "디올", "ACTIVE");
+        insertExpression(101L, 10L, "it", "pelle", "ACTIVE");
+        insertExpression(102L, 10L, "fr", "cuir", "ACTIVE");
+        insertExpression(111L, 11L, "en", "tulle", "ACTIVE");
+        insertExpression(121L, 12L, "ko", "크리스찬 디올", "ACTIVE");
+        insertExpression(131L, 13L, "ko", "크리스찬 디올", "ACTIVE");
+
+        // when
+        var names = keywordConceptRepository.findKoreanNames(List.of(
+                pelle.getId(), cuir.getId(), unnamed.getId(), ambiguous.getId(), develop.getId()));
+
+        // then
+        assertThat(names).containsExactlyInAnyOrderEntriesOf(Map.of(
+                pelle.getId(), "가죽", cuir.getId(), "가죽"));
+    }
+
     private static final OffsetDateTime SEARCH_END = OffsetDateTime.parse("2026-08-31T00:00:00+09:00");
 
     private List<KeywordConceptRepository.SearchHit> search(String query) {

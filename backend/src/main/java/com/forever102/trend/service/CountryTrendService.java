@@ -107,6 +107,13 @@ public class CountryTrendService {
         Map<Long, String> conceptNames = domain == Domain.FASHION
                 ? keywordConceptRepository.findConceptNames(keywordIds)
                 : Map.of();
+        /*
+         * 한국어 이름이 있으면 원문 대신 그것을 보여 줍니다. 그 이름만으로 읽히므로 덧붙이던 영어 이름은
+         * 비웁니다. 한국어 이름이 없는 키워드는 지금처럼 원문과 영어 이름을 내보냅니다.
+         */
+        Map<Long, String> koreanNames = domain == Domain.FASHION
+                ? keywordConceptRepository.findKoreanNames(keywordIds)
+                : Map.of();
 
         List<CountryTrendItemResponse> result = new ArrayList<>();
         long previousCount = Long.MIN_VALUE;
@@ -122,8 +129,10 @@ public class CountryTrendService {
                 continue;
             }
             Trend trend = trendsByKeywordId.get(total.getKeywordId());
+            String koreanName = koreanNames.get(keyword.getId());
             result.add(new CountryTrendItemResponse(rank, trend == null ? null : trend.getId(),
-                    keyword.getId(), keyword.getName(), conceptNames.get(keyword.getId()),
+                    keyword.getId(), koreanName == null ? keyword.getName() : koreanName,
+                    koreanName == null ? conceptNames.get(keyword.getId()) : null,
                     total.getMentionCount()));
         }
         return List.copyOf(result);

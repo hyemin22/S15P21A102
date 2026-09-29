@@ -23,9 +23,19 @@ public record TrendListResponse(
     public static TrendListResponse from(
             Page<KeywordMetric> metrics, Map<Long, Trend> trendsByKeywordId,
             Map<Long, TrendAnalysis> analysesByTrendId, AnalysisWindow window) {
+        return from(metrics, trendsByKeywordId, analysesByTrendId, Map.of(), window);
+    }
+
+    /** {@code namesByKeywordId} 에 있는 키워드는 원문 대신 그 이름(개념의 한국어 이름)으로 내보낸다. */
+    public static TrendListResponse from(
+            Page<KeywordMetric> metrics, Map<Long, Trend> trendsByKeywordId,
+            Map<Long, TrendAnalysis> analysesByTrendId, Map<Long, String> namesByKeywordId,
+            AnalysisWindow window) {
         return new TrendListResponse(metrics.getContent().stream()
                 .map(metric -> TrendItemResponse.from(
-                        trendsByKeywordId.get(metric.getKeyword().getId()), metric, analysesByTrendId))
+                        trendsByKeywordId.get(metric.getKeyword().getId()), metric, analysesByTrendId,
+                        namesByKeywordId.getOrDefault(metric.getKeyword().getId(),
+                                metric.getKeyword().getName())))
                 .toList(), metrics.getNumber(), metrics.getSize(), metrics.hasNext(),
                 AnalysisWindowResponse.from(window));
     }
@@ -44,11 +54,11 @@ public record TrendListResponse(
             BigDecimal growthRate
     ) {
         private static TrendItemResponse from(Trend trend, KeywordMetric metric,
-                Map<Long, TrendAnalysis> analysesByTrendId) {
+                Map<Long, TrendAnalysis> analysesByTrendId, String name) {
             TrendAnalysis analysis = trend == null ? null : analysesByTrendId.get(trend.getId());
             Keyword keyword = metric.getKeyword();
             return new TrendItemResponse(trend == null ? null : trend.getId(), keyword.getId(),
-                    keyword.getName(), analysis == null ? null : analysis.getDescription(),
+                    name, analysis == null ? null : analysis.getDescription(),
                     DomainResponse.from(keyword.getDomain()), metric.getTrendTypes(),
                     metric.getMentionRank(), metric.getMentionCount(), metric.getPreviousMentionCount(),
                     metric.getGrowthAmount(), metric.getGrowthRate());

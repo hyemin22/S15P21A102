@@ -16,6 +16,7 @@ import com.forever102.trend.domain.KeywordRelation;
 import com.forever102.trend.domain.Trend;
 import com.forever102.trend.domain.TrendType;
 import com.forever102.trend.repository.ContentRepository;
+import com.forever102.trend.repository.KeywordConceptRepository;
 import com.forever102.trend.repository.KeywordMetricRepository;
 import com.forever102.trend.repository.KeywordRelationRepository;
 import com.forever102.trend.repository.TrendRepository;
@@ -45,6 +46,7 @@ class TrendServiceTest {
     @Mock KeywordMetricRepository metricRepository;
     @Mock ContentRepository contentRepository;
     @Mock KeywordRelationRepository keywordRelationRepository;
+    @Mock KeywordConceptRepository keywordConceptRepository;
     TrendService trendService;
 
     @BeforeEach
@@ -52,7 +54,7 @@ class TrendServiceTest {
         Clock clock = Clock.fixed(Instant.parse("2026-08-31T12:34:56Z"), ZoneId.of("UTC"));
         trendService = new TrendService(
                 trendRepository, metricRepository, contentRepository, keywordRelationRepository,
-                clock, analysisRepository);
+                clock, analysisRepository, keywordConceptRepository);
     }
 
     @Test

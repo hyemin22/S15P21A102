@@ -19,6 +19,7 @@ import com.forever102.member.repository.MemberInterestKeywordRepository;
 import com.forever102.member.repository.MemberRepository;
 import com.forever102.trend.domain.Keyword;
 import com.forever102.trend.repository.KeywordRepository;
+import com.forever102.trend.repository.KeywordConceptRepository;
 import com.forever102.trend.repository.KeywordRelationRepository;
 import com.forever102.trend.repository.KeywordRelationRepository.RecommendedKeywordProjection;
 import java.math.BigDecimal;
@@ -50,6 +51,7 @@ class MemberInterestKeywordServiceTest {
     @Mock KeywordRepository keywordRepository;
     @Mock MemberInterestKeywordRepository interestKeywordRepository;
     @Mock KeywordRelationRepository keywordRelationRepository;
+    @Mock KeywordConceptRepository keywordConceptRepository;
     @InjectMocks MemberInterestKeywordService interestKeywordService;
 
     @Test

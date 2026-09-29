@@ -106,6 +106,25 @@ class CountryTrendServiceTest {
     }
 
     @Test
+    @DisplayName("개념에 한국어 이름이 있으면 원문 대신 그 이름을 내고 영어 이름은 비운다")
+    void prefersKoreanConceptName() {
+        Keyword pelle = new Keyword("pelle", Domain.FASHION);
+        ReflectionTestUtils.setField(pelle, "id", 83L);
+        given(countryMetricRepository.findKeywordTotalsInCountry(
+                any(Domain.class), any(String.class), any(LocalDate.class), any(LocalDate.class),
+                any(Pageable.class))).willReturn(List.of(keywordTotal(83L, 12)));
+        given(keywordRepository.findAllById(List.of(83L))).willReturn(List.of(pelle));
+        given(trendRepository.findByKeywordIdIn(List.of(83L))).willReturn(List.of());
+        given(keywordConceptRepository.findConceptNames(List.of(83L))).willReturn(Map.of(83L, "leather"));
+        given(keywordConceptRepository.findKoreanNames(List.of(83L))).willReturn(Map.of(83L, "가죽"));
+
+        var response = service.getCountryTrends(Domain.FASHION, "IT", AnalysisPeriod.DAYS_7, 5);
+
+        assertThat(response.trends()).extracting("keyword", "conceptName")
+                .containsExactly(Tuple.tuple("가죽", null));
+    }
+
+    @Test
     @DisplayName("패션이 아닌 분야는 개념 사전을 찾지 않고 영어 이름을 비워 둔다")
     void skipsConceptNamesOutsideFashion() {
         Keyword keyword = new Keyword("Kubernetes", Domain.DEVELOP);

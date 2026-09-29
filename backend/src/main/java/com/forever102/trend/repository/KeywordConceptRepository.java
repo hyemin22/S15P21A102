@@ -52,14 +52,35 @@ public class KeywordConceptRepository {
                and sum(case when concept_expression.lang = 'en' then 1 else 0 end) = 0
             """;
 
+    /**
+     * 이름 조회와 같은 잇기 규칙으로, 한국어 이름이 있는 개념에 붙은 키워드만 담습니다. 개념 사전은 패션
+     * 어휘뿐이라 다른 분야 키워드에는 잇지 않습니다. 철자만 같은 패션 개념이 붙기 때문입니다.
+     */
+    private static final String KOREAN_NAMES_SQL = """
+            select keyword.id, max(concept.display_ko)
+            from keywords keyword
+            join pl_concept_expression concept_expression
+              on concept_expression.normalized = keyword.normalized_name
+             and concept_expression.status = 'ACTIVE'
+            join pl_concept concept
+              on concept.id = concept_expression.concept_id
+             and concept.status = 'ACTIVE'
+            where keyword.id in (:keywordIds)
+              and keyword.domain = 'FASHION'
+            group by keyword.id
+            having count(distinct concept.id) = 1
+               and max(concept.display_ko) <> ''
+            """;
+
     /*
      * 검색어가 개념의 어느 표기에든 들어 있으면 그 개념을 찾고, 개념마다 키워드 하나만 돌려줍니다.
      * 그래서 트렌치코트 · trench coat · トレンチコート 가 같은 결과가 됩니다. 개념에 속한 키워드 중에서는
      * 트렌드가 있고 최근 24시간 언급이 가장 많은 것을 고릅니다. 순위가 개념을 접을 때 대표로 내세우는
      * 키워드와 같은 것이 되도록 고른 기준입니다.
      *
-     * 개념이 없는 키워드는 지금처럼 이름으로 찾되, 개념 결과와 트렌드가 있는 것 뒤로 보냅니다.
-     * 조사가 붙은 채 뽑힌 표기(트렌치코트와)가 이쪽이라 앞에 나오지 않게 하려는 것입니다.
+     * 개념에 잇는 것은 패션 키워드뿐입니다(한국어 이름 조회와 같은 이유). 개념이 없는 키워드는
+     * 지금처럼 이름으로 찾되, 개념 결과와 트렌드가 있는 것 뒤로 보냅니다. 조사가 붙은 채 뽑힌
+     * 표기(트렌치코트와)가 이쪽이라 앞에 나오지 않게 하려는 것입니다.
      */
     private static final String SEARCH_SQL = """
             with matched_concept as (
@@ -89,6 +110,7 @@ public class KeywordConceptRepository {
                 join pl_concept concept
                   on concept.id = expression.concept_id
                  and concept.status = 'ACTIVE'
+                where keyword.domain = 'FASHION'
                 group by keyword.id
                 having count(distinct expression.concept_id) = 1
             ),
@@ -133,6 +155,26 @@ public class KeywordConceptRepository {
             """;
 
     private final EntityManager entityManager;
+
+    /**
+     * keywordId → 개념의 한국어 이름. 화면에 키워드 원문 대신 보여 줄 이름입니다. 키워드가 어느 언어로
+     * 뽑혔든(pelle · cuir · leather) 같은 이름(가죽)이 나옵니다. 한국어 이름이 없거나, 개념이 없거나,
+     * 두 개념에 걸린 키워드는 담지 않으므로 호출하는 쪽이 원문을 그대로 씁니다.
+     */
+    public Map<Long, String> findKoreanNames(Collection<Long> keywordIds) {
+        if (keywordIds.isEmpty() || !tablesPresent()) {
+            return Map.of();
+        }
+        List<?> rows = entityManager.createNativeQuery(KOREAN_NAMES_SQL)
+                .setParameter("keywordIds", keywordIds)
+                .getResultList();
+        Map<Long, String> names = new HashMap<>();
+        for (Object row : rows) {
+            Object[] columns = (Object[]) row;
+            names.put(((Number) columns[0]).longValue(), (String) columns[1]);
+        }
+        return Map.copyOf(names);
+    }
 
     /** 검색 결과 한 줄. 개념에 한국어 이름이 있으면 {@code name} 에 실립니다. */
     public record SearchHit(Long keywordId, String name) {

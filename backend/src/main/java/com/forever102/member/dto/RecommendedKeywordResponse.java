@@ -11,9 +11,14 @@ public record RecommendedKeywordResponse(
         BigDecimal relationScore
 ) {
     public static RecommendedKeywordResponse from(RecommendedKeywordProjection projection) {
+        return from(projection, projection.getKeyword());
+    }
+
+    /** {@code name} 은 화면에 보일 이름이다. 개념의 한국어 이름이 없으면 키워드 원문을 넘긴다. */
+    public static RecommendedKeywordResponse from(RecommendedKeywordProjection projection, String name) {
         return new RecommendedKeywordResponse(
                 projection.getKeywordId(),
-                projection.getKeyword(),
+                name,
                 DomainResponse.from(projection.getDomain()),
                 projection.getRelationScore());
     }

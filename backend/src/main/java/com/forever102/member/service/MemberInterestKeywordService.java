@@ -12,9 +12,12 @@ import com.forever102.member.dto.RecommendedKeywordResponse;
 import com.forever102.member.repository.MemberInterestKeywordRepository;
 import com.forever102.member.repository.MemberRepository;
 import com.forever102.trend.domain.Keyword;
+import com.forever102.trend.repository.KeywordConceptRepository;
+import com.forever102.trend.repository.KeywordRelationRepository.RecommendedKeywordProjection;
 import com.forever102.trend.repository.KeywordRepository;
 import com.forever102.trend.repository.KeywordRelationRepository;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -48,6 +51,7 @@ public class MemberInterestKeywordService {
     private final KeywordRepository keywordRepository;
     private final MemberInterestKeywordRepository interestKeywordRepository;
     private final KeywordRelationRepository keywordRelationRepository;
+    private final KeywordConceptRepository keywordConceptRepository;
 
     public InterestKeywordRegisterResponse register(Long memberId, InterestKeywordRegisterRequest request) {
         Long keywordId = request.keywordId();
@@ -68,8 +72,13 @@ public class MemberInterestKeywordService {
         // 정렬은 질의가 이미 갖고 있다(연관도 내림차순, 같으면 키워드 id). Pageable 에
         // sort 를 같이 주면 JPQL 의 order by 와 겹쳐 SQL 이 어긋나므로 크기만 넘긴다.
         Pageable limit = PageRequest.of(0, RECOMMENDATION_LIMIT);
-        return keywordRelationRepository.findRecommendedKeywords(memberId, limit).stream()
-                .map(RecommendedKeywordResponse::from)
+        List<RecommendedKeywordProjection> recommended =
+                keywordRelationRepository.findRecommendedKeywords(memberId, limit);
+        Map<Long, String> names = keywordConceptRepository.findKoreanNames(
+                recommended.stream().map(RecommendedKeywordProjection::getKeywordId).toList());
+        return recommended.stream()
+                .map(projection -> RecommendedKeywordResponse.from(projection,
+                        names.getOrDefault(projection.getKeywordId(), projection.getKeyword())))
                 .toList();
     }
 
@@ -79,7 +88,12 @@ public class MemberInterestKeywordService {
                 ? interestKeywordRepository.findAllByMemberIdOrderByIdAsc(memberId)
                 : interestKeywordRepository.findAllByMemberIdAndKeywordDomainOrderByIdAsc(
                         memberId, domain);
-        return interestKeywords.stream().map(InterestKeywordResponse::from).toList();
+        Map<Long, String> names = keywordConceptRepository.findKoreanNames(
+                interestKeywords.stream().map(interest -> interest.getKeyword().getId()).toList());
+        return interestKeywords.stream()
+                .map(interest -> InterestKeywordResponse.from(interest,
+                        names.getOrDefault(interest.getKeyword().getId(), interest.getKeyword().getName())))
+                .toList();
     }
 
     public void delete(Long memberId, Long interestKeywordId) {

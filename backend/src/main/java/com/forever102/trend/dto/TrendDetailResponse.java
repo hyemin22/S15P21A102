@@ -28,8 +28,14 @@ public record TrendDetailResponse(
 
     public static TrendDetailResponse from(Trend trend, KeywordMetric metric, AnalysisPeriod period,
             TrendAnalysis analysis) {
+        return from(trend, metric, period, analysis, trend.getKeyword().getName());
+    }
+
+    /** {@code name} 은 화면에 보일 이름이다. 개념의 한국어 이름이 없으면 키워드 원문을 넘긴다. */
+    public static TrendDetailResponse from(Trend trend, KeywordMetric metric, AnalysisPeriod period,
+            TrendAnalysis analysis, String name) {
         return new TrendDetailResponse(
-                trend.getId(), trend.getKeyword().getId(), trend.getKeyword().getName(),
+                trend.getId(), trend.getKeyword().getId(), name,
                 analysis == null ? null : analysis.getDescription(),
                 DomainResponse.from(trend.getKeyword().getDomain()),
                 metric == null ? List.of() : metric.getTrendTypes(),
